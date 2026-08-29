@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
+import { useSSE } from "@/lib/hooks/useSSE";
 import {
   shortId,
   formatDurationShort,
@@ -14,6 +15,7 @@ import {
   STATUS_DOT_CLASS,
   DEVICE_ICON,
 } from "@/lib/admin/audit/format";
+import { EVENT_TYPES } from "@/lib/tracking/eventTypes";
 import { Modal } from "@/components/admin/Modal";
 
 type Detail = {
@@ -82,6 +84,7 @@ type Detail = {
     createdAt: string;
     chapterOrderIndex: number | null;
     giftNumber: number | null;
+    metadata: Record<string, unknown>;
   }[];
 };
 
@@ -106,24 +109,16 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 export function SessionDetail({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
-  const [detail, setDetail] = useState<Detail | null>(null);
-  const [error, setError] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    fetch(`/api/admin/audit/sessions/${sessionId}`)
-      .then((res) => {
-        if (res.status === 404) {
-          setDetail({ found: false });
-          return null;
-        }
-        if (!res.ok) throw new Error("failed");
-        return res.json();
-      })
-      .then((data) => data && setDetail(data))
-      .catch(() => setError(true));
-  }, [sessionId]);
+  // Ao vivo: mesmo payload que a rota REST já devolvia, só que empurrado
+  // pelo servidor a cada poucos segundos (ver lib/admin/audit/sse.ts) —
+  // a timeline, o capítulo atual e as tentativas de código crescem
+  // sozinhos nesta tela sem precisar recarregar.
+  const { data: detail, error } = useSSE<Detail>(
+    `/api/admin/audit/sessions/${sessionId}/stream`
+  );
 
   async function handleDelete() {
     if (deleting) return;
@@ -178,9 +173,15 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
       className="flex max-w-3xl flex-col gap-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/admin/sessoes" className="font-sans text-sm text-silver/60 hover:text-lilac">
-          ← Voltar
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link href="/admin/sessoes" className="font-sans text-sm text-silver/60 hover:text-lilac">
+            ← Voltar
+          </Link>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-lilac/30 px-2 py-0.5 font-sans text-[11px] text-lilac">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-lilac" />
+            Ao vivo
+          </span>
+        </div>
         <button
           type="button"
           onClick={() => setConfirmDeleteOpen(true)}
@@ -318,15 +319,30 @@ export function SessionDetail({ sessionId }: { sessionId: string }) {
       {timeline && timeline.length > 0 && (
         <Section title="Timeline">
           <div className="flex flex-col gap-3 border-l border-silver/15 pl-4">
-            {timeline.map((event) => (
-              <div key={event.id} className="relative">
-                <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-lilac" />
-                <p className="font-mono text-[11px] text-silver/50">
-                  {formatClock(event.createdAt, summary.createdAt)}
-                </p>
-                <p className="font-sans text-sm text-ivory">{event.label}</p>
-              </div>
-            ))}
+            {timeline.map((event) => {
+              const isCodeAttempt =
+                event.type === EVENT_TYPES.PRESENT_CODE_ATTEMPT ||
+                event.type === EVENT_TYPES.LETTER_CODE_ATTEMPT;
+              const isCorrect = event.metadata?.correct === true;
+
+              return (
+                <div key={event.id} className="relative">
+                  <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-lilac" />
+                  <p className="font-mono text-[11px] text-silver/50">
+                    {formatClock(event.createdAt, summary.createdAt)}
+                  </p>
+                  <p className="font-sans text-sm text-ivory">
+                    {event.label}
+                    {isCodeAttempt && (
+                      <span className={isCorrect ? "text-lilac" : "text-rose"}>
+                        {" "}
+                        {isCorrect ? "✓ acertou" : "✗ errou"}
+                      </span>
+                    )}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         </Section>
       )}

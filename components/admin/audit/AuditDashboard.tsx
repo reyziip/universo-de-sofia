@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { useIsMobile } from "@/lib/hooks/useIsMobile";
+import { useSSE } from "@/lib/hooks/useSSE";
 import {
   shortId,
   formatDurationShort,
@@ -88,13 +89,9 @@ export function AuditDashboard() {
   const reduceMotion = useReducedMotion();
   const isMobile = useIsMobile();
 
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [rows, setRows] = useState<SessionRow[] | null>(null);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [searchInput, setSearchInput] = useState("");
-  const [loadError, setLoadError] = useState(false);
   const [filtersSheetOpen, setFiltersSheetOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -107,37 +104,25 @@ export function AuditDashboard() {
   const searchDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    fetch("/api/admin/audit/stats")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => data && setStats(data))
-      .catch(() => {});
     fetch("/api/admin/audit/retention")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => data && setRetentionDays(data.retentionDays))
       .catch(() => {});
   }, []);
 
-  const loadSessions = useCallback((currentFilters: Filters, currentPage: number) => {
-    setRows(null);
-    setLoadError(false);
-    fetch(`/api/admin/audit/sessions?${buildQuery(currentFilters, currentPage)}`)
-      .then((res) => {
-        if (!res.ok) throw new Error("failed");
-        return res.json();
-      })
-      .then((data) => {
-        setRows(data.rows);
-        setTotal(data.total);
-      })
-      .catch(() => {
-        setRows([]);
-        setLoadError(true);
-      });
-  }, []);
-
-  useEffect(() => {
-    loadSessions(filters, page);
-  }, [filters, page, loadSessions]);
+  // Ao vivo: o servidor reconsulta o banco a cada poucos segundos e só
+  // manda algo novo quando muda de fato (lib/admin/audit/sse.ts); o
+  // EventSource reabre sozinho sempre que filtro/página mudam, porque a
+  // URL do stream muda (lib/hooks/useSSE.ts).
+  const streamUrl = `/api/admin/audit/sessions/stream?${buildQuery(filters, page)}`;
+  const { data: live, error: loadError } = useSSE<{
+    stats: Stats;
+    rows: SessionRow[];
+    total: number;
+  }>(streamUrl);
+  const stats = live?.stats ?? null;
+  const rows = live?.rows ?? null;
+  const total = live?.total ?? 0;
 
   function updateFilter<K extends keyof Filters>(key: K, value: Filters[K]) {
     setPage(1);
@@ -171,7 +156,6 @@ export function AuditDashboard() {
       });
       if (res.ok) {
         setSelected(new Set());
-        loadSessions(filters, page);
       }
     } finally {
       setBulkDeleting(false);
@@ -196,12 +180,7 @@ export function AuditDashboard() {
       setConfirmDeleteAllOpen(false);
       setDeleteAllPhrase("");
       setSelected(new Set());
-      loadSessions(filters, 1);
       setPage(1);
-      fetch("/api/admin/audit/stats")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => data && setStats(data))
-        .catch(() => {});
     } finally {
       setDeleteAllPending(false);
     }
@@ -324,7 +303,13 @@ export function AuditDashboard() {
     <div className="flex max-w-5xl flex-col gap-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl text-ivory">Sessões</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="font-display text-2xl text-ivory">Sessões</h1>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-lilac/30 px-2 py-0.5 font-sans text-[11px] text-lilac">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-lilac" />
+              Ao vivo
+            </span>
+          </div>
           <p className="mt-1 font-sans text-sm text-silver/60">
             Central de auditoria da experiência — cada acesso, capítulo, resposta e tentativa.
           </p>
