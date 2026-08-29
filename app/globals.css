@@ -1,0 +1,284 @@
+@import "tailwindcss";
+
+:root {
+  --night: #09060f;
+  --deep-purple: #1c1029;
+  --lilac: #c9a2ff;
+  --periwinkle: #aeb8ff;
+  --ivory: #fff9ef;
+  --silver: #d8d5df;
+  --rose: #dcb6d5;
+
+  --background: var(--night);
+  --foreground: var(--ivory);
+
+  /* Paleta cósmica usada apenas na experiência inicial (components/home,
+     components/effects) — o restante do site continua na paleta acima. */
+  --void: #08040f;
+  --deep: #12091e;
+  --mid: #1a1028;
+  --elevated: #241538;
+  --text-warm: #f8f5f2;
+  --text-lavender: #cbb8ff;
+}
+
+@theme inline {
+  --color-night: var(--night);
+  --color-deep-purple: var(--deep-purple);
+  --color-lilac: var(--lilac);
+  --color-periwinkle: var(--periwinkle);
+  --color-ivory: var(--ivory);
+  --color-silver: var(--silver);
+  --color-rose: var(--rose);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-void: var(--void);
+  --color-deep: var(--deep);
+  --color-mid: var(--mid);
+  --color-elevated: var(--elevated);
+  --color-text-warm: var(--text-warm);
+  --color-text-lavender: var(--text-lavender);
+
+  --font-display: var(--font-cormorant);
+  --font-sans: var(--font-jost);
+  --font-playfair: var(--font-playfair);
+  --font-manrope: var(--font-manrope);
+}
+
+/* Regras em @layer base para que utilities do Tailwind (@layer utilities,
+   carregado depois) continuem podendo sobrescrevê-las — CSS fora de
+   qualquer @layer sempre venceria as utilities, mesmo com especificidade
+   menor, e quebraria classes como bg-lilac em botões. */
+@layer base {
+  body {
+    /* Gradiente fica num ::before "position: fixed" (ver abaixo) em vez de
+       background-attachment: fixed — no mobile (iOS/Android) esse último
+       força o navegador a repintar o fundo inteiro a cada frame de scroll,
+       causando engasgos. position: fixed é composto pela GPU sem repaint. */
+    position: relative;
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -20;
+    background: radial-gradient(circle at 50% 0%, var(--deep-purple) 0%, var(--night) 65%);
+    pointer-events: none;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  /* Tailwind v4 preflight não neutraliza o "chrome" nativo de <button>
+     no Windows/Chromium (appearance: button persiste mesmo com
+     background transparente), o que pintava um gradiente cinza por
+     cima de qualquer botão sem bg explícito. */
+  button {
+    appearance: none;
+    background-color: transparent;
+  }
+}
+
+/* Respeita a preferência de redução de movimento (seção 29/31) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+::selection {
+  background: var(--lilac);
+  color: var(--night);
+}
+
+/* Balanço contínuo das fotos flutuantes do presente 4 (PhotoConstellation)
+   — CSS puro em vez de framer-motion: o navegador anima isso sozinho na
+   GPU sem gastar ciclo de JS a cada frame, o que é o que pesava no
+   celular quando eram ~12 loops infinitos controlados por React. A media
+   query de "reduzir movimento" no topo deste arquivo já zera a duração
+   sozinha, sem precisar de lógica extra aqui. */
+@keyframes constellation-sway-a {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate(7px, -9px) rotate(3deg);
+  }
+}
+@keyframes constellation-sway-b {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate(-8px, 7px) rotate(-3deg);
+  }
+}
+@keyframes constellation-sway-c {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate(6px, 8px) rotate(2deg);
+  }
+}
+@keyframes constellation-sway-d {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate(-7px, -6px) rotate(-2deg);
+  }
+}
+
+/* Partículas de explosão (coração escondido do rodapé — clique e fogos da
+   comemoração dos 20 cliques) — CSS puro pela mesma razão do balanço acima:
+   um clique rápido de 20x, ou os fogos da comemoração (até ~90 elementos de
+   uma vez no desktop), animados via framer-motion tocavam tudo via JS a
+   cada frame; em CSS o navegador cuida sozinho, sem gastar ciclo de React.
+   --burst-x/--burst-y/--burst-end-scale são setados por partícula, por
+   fora, via style inline. */
+@keyframes burst-particle {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--burst-x), var(--burst-y)) scale(var(--burst-end-scale, 0.35));
+  }
+}
+@keyframes burst-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(var(--flash-end-scale, 2.6));
+  }
+}
+
+/* Fundo espacial (estrelas, partículas, nebulosa) — mesma razão do balanço
+   e das partículas de explosão acima: Starfield/StarBackground/NebulaLayer/
+   AnimatedParticles chegavam a somar 70+ elementos com `repeat: Infinity`
+   tocados por framer-motion ao mesmo tempo (tela inicial, preparação e
+   todo capítulo), cada um exigindo trabalho de JS a cada frame mesmo
+   animando só opacity/transform. Em CSS puro o navegador cuida de tudo
+   sozinho, sem gastar ciclo de React nem de JS principal — só a duração,
+   o atraso e as distâncias mudam por elemento, via variáveis inline. */
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: var(--tw-min, 0.15);
+  }
+  50% {
+    opacity: var(--tw-max, 0.9);
+  }
+}
+@keyframes twinkle-scale {
+  0%,
+  100% {
+    opacity: var(--tw-min, 0.35);
+    transform: scale(var(--tw-scale-min, 1));
+  }
+  50% {
+    opacity: var(--tw-max, 1);
+    transform: scale(var(--tw-scale-max, 1.3));
+  }
+}
+@keyframes bob-fade {
+  0%,
+  100% {
+    opacity: var(--tw-min, 0.15);
+    transform: translateY(0);
+  }
+  50% {
+    opacity: var(--tw-max, 0.55);
+    transform: translateY(var(--bob-y, -14px));
+  }
+}
+@keyframes rise-fade {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: var(--tw-max, 0.7);
+    transform: translateY(var(--rise-mid, -60px));
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(var(--rise-end, -120px));
+  }
+}
+@keyframes nebula-drift {
+  0% {
+    opacity: 0.7;
+    transform: translate(0, 0);
+  }
+  33% {
+    opacity: 1;
+    transform: translate(24px, -18px);
+  }
+  66% {
+    opacity: 0.85;
+    transform: translate(-16px, 14px);
+  }
+  100% {
+    opacity: 0.7;
+    transform: translate(0, 0);
+  }
+}
+@keyframes nebula-breathe {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  33% {
+    opacity: 1;
+  }
+  66% {
+    opacity: 0.85;
+  }
+}
+
+/* Anel pulsante ao redor do marcador de progresso ativo (ProgressBar) —
+   mesma razão das animações acima: era um loop infinito via framer-motion
+   rodando o tempo todo em que o quebra-cabeça de um capítulo está sendo
+   revelado. */
+@keyframes ripple-pulse {
+  0%,
+  100% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0;
+    transform: scale(2);
+  }
+}

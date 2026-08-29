@@ -1,0 +1,13 @@
+node_modules
+.next
+.git
+.gitignore
+.env*
+!.env*.example
+npm-debug.log*
+*.tsbuildinfo
+next-env.d.ts
+README.md
+.claude
+.vscode
+enc-session-id.json
