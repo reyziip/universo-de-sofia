@@ -6,6 +6,7 @@
  */
 export const EVENT_TYPES = {
   SESSION_STARTED: "SESSION_STARTED",
+  SESSION_RESUMED: "SESSION_RESUMED",
   SESSION_ENDED: "SESSION_ENDED",
   EXPERIENCE_STARTED: "EXPERIENCE_STARTED",
   CHAPTER_VIEWED: "CHAPTER_VIEWED",
@@ -23,6 +24,7 @@ export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
 /** Rótulos amigáveis para a timeline do painel (seção 7 do pedido). */
 export const EVENT_LABELS: Record<EventType, string> = {
   SESSION_STARTED: "Entrou na experiência",
+  SESSION_RESUMED: "Retomou a sessão (cookie perdido)",
   SESSION_ENDED: "Retornou ao início da experiência",
   EXPERIENCE_STARTED: "Iniciou a experiência",
   CHAPTER_VIEWED: "Abriu um capítulo",
