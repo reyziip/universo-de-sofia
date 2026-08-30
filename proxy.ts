@@ -86,6 +86,18 @@ export async function proxy(request: NextRequest) {
 
   const ip = getClientIp(request);
   const userAgent = request.headers.get("user-agent");
+  const { deviceType, os, browser } = parseUserAgent(userAgent);
+
+  // Sem OS e sem navegador reconhecidos (ver lib/tracking/deviceParser.ts)
+  // não é gente de verdade — é bot/crawler/scanner de segurança batendo
+  // direto no domínio (ex.: scanners de vulnerabilidade, crawlers de
+  // pesquisa de internet, UA vazio ou genérico demais). Deixa passar sem
+  // criar sessão nem cookie nenhum: o painel de Sessões só deve contar
+  // visitante real acessando o site.
+  if (!os && !browser) {
+    return NextResponse.next();
+  }
+
   const recovered = await findRecentSessionByFingerprint(supabase, ip, userAgent);
 
   let sessionId: string;
@@ -138,8 +150,6 @@ export async function proxy(request: NextRequest) {
         metadata: { entryPath: request.nextUrl.pathname },
       });
     } else {
-      const { deviceType, os, browser } = parseUserAgent(userAgent);
-
       await supabase.from("session_devices").insert({
         session_id: sessionId,
         visitor_id: visitorId,
